@@ -11,6 +11,19 @@
     <string name="copy_progress">%1$s / %2$s</string>
     <string name="copy_busy">已有复制在进行中</string>
     <string name="copy_label">正在复制 %1$d 项</string>
+    <string name="move_label">正在移动 %1$d 项</string>
+    <string name="paste_conflict">目标已存在同名项目</string>
+    <string name="paste_merge">合并文件夹</string>
+    <string name="paste_overwrite">覆盖目标文件</string>
+    <string name="paste_keep">保留两者</string>
+    <string name="paste_skip">跳过</string>
+    <string name="paste_cancel">取消全部</string>
+    <string name="paste_cancelled">传输已取消，已完成的操作保留</string>
+    <string name="paste_retry">重试失败项</string>
+    <string name="paste_result">传输结果</string>
+    <string name="paste_summary">成功 %1$d 项，跳过 %2$d 项，失败 %3$d 项</string>
+    <string name="paste_skipped">已跳过 %1$s</string>
+    <string name="paste_close">关闭</string>
     <string name="copy_leftover">上次复制留下的残片挡住了：%1$s。删掉它再试。</string>
     <string name="tab_local">本地文件</string>
     <!-- 本地 tab 的快捷目录。标签是我们的，磁盘上的目录名是系统的（可能是英文）。 -->

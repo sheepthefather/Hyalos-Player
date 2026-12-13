@@ -1,6 +1,9 @@
 package com.hyalos.player.files
 
 import android.content.Context
+import com.hyalos.player.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,18 @@ data class CopyProgress(val label: String, val copied: ULong, val total: ULong) 
         get() = if (total > 0uL) (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
 }
 
+class ConflictPrompt(val conflict: PasteConflict) {
+    internal val answer = CompletableDeferred<ConflictAction>()
+    fun choose(action: ConflictAction) { answer.complete(action) }
+}
+
+class CopyOutcome(
+    val mode: ClipboardMode,
+    val target: RemoteItem,
+    val result: OperationResult,
+    val cancelled: Boolean = false,
+)
+
 /**
  * The copy that is running, if one is.
  *
@@ -40,47 +55,88 @@ data class CopyProgress(val label: String, val copied: ULong, val total: ULong) 
 class CopyCoordinator(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val files: FileOperations,
+    private val clipboard: FileClipboard,
 ) {
 
     private val _progress = MutableStateFlow<CopyProgress?>(null)
     val progress: StateFlow<CopyProgress?> = _progress.asStateFlow()
 
+    private val _prompt = MutableStateFlow<ConflictPrompt?>(null)
+    val prompt = _prompt.asStateFlow()
+    private val _outcome = MutableStateFlow<CopyOutcome?>(null)
+    val outcome = _outcome.asStateFlow()
+
     private var job: Job? = null
+    val busy: Boolean get() = _progress.value != null
 
-    val busy: Boolean get() = job?.isActive == true
+    private suspend fun ask(conflict: PasteConflict): ConflictAction {
+        val request = ConflictPrompt(conflict)
+        _prompt.value = request
+        try {
+            return request.answer.await()
+        } finally {
+            _prompt.value = null
+        }
+    }
 
-    /**
-     * Run [work] with the process held up for as long as it takes.
-     *
-     * [work] is handed a reporter rather than a total: only the operation knows
-     * how much it is about to move, and only it knows when that becomes known.
-     * Returns false when something is already running.
-     */
-    fun start(
-        label: String,
-        work: suspend (report: (copied: ULong, total: ULong) -> Unit) -> OperationResult,
-    ): Boolean {
+    fun start(content: ClipboardContent, target: RemoteItem, retry: Boolean = false): Boolean {
         if (busy) return false
-
+        val moving = content.mode == ClipboardMode.CUT
+        val label = context.getString(if (moving) R.string.move_label else R.string.copy_label, content.items.size)
+        _outcome.value = null
         _progress.value = CopyProgress(label, 0uL, 0uL)
-        CopyService.begin(context)
-
-        job = scope.launch {
-            try {
-                work { copied, total -> _progress.value = CopyProgress(label, copied, total) }
-            } finally {
-                // Whatever happened. A notification left behind after the copy
-                // stopped is worse than no notification: it claims work that is
-                // not happening, and cannot be dismissed.
-                _progress.value = null
-                CopyService.end(context)
+        try {
+            CopyService.begin(context)
+        } catch (e: Exception) {
+            _outcome.value = failure(content, target, e)
+            _progress.value = null
+            return true
+        }
+        if (!retry) clipboard.consume()
+        val task = scope.launch {
+            val report = { copied: ULong, total: ULong -> _progress.value = CopyProgress(label, copied, total) }
+            val outcome = try {
+                val result = if (moving) {
+                    files.moveInto(content.items, target, ::ask, report)
+                } else {
+                    files.copyInto(content.items, target, ::ask, report)
+                }
+                CopyOutcome(content.mode, target, result)
+            } catch (e: CancellationException) {
+                CopyOutcome(content.mode, target, OperationResult(), cancelled = true)
+            } catch (e: Exception) {
+                failure(content, target, e)
             }
+            _outcome.value = outcome
+        }
+        job = task
+        // Also runs if cancelled before the first dispatch. The service stops itself on null.
+        task.invokeOnCompletion { cause ->
+            if (cause is CancellationException && _outcome.value == null) {
+                _outcome.value = CopyOutcome(content.mode, target, OperationResult(), cancelled = true)
+            }
+            _progress.value = null
         }
         return true
     }
 
-    /** Called from the notification's own action, so it works with the app in the background. */
-    fun cancel() {
-        job?.cancel()
+    private fun failure(content: ClipboardContent, target: RemoteItem, cause: Exception): CopyOutcome {
+        val result = OperationResult()
+        for (item in content.items) result.recordFailure(item.path, cause)
+        result.retryItems += content.items
+        return CopyOutcome(content.mode, target, result)
     }
+
+    fun dismiss(outcome: CopyOutcome) {
+        _outcome.compareAndSet(outcome, null)
+    }
+
+    fun retry(outcome: CopyOutcome) {
+        if (outcome === _outcome.value && outcome.result.retryItems.isNotEmpty()) {
+            start(ClipboardContent(outcome.mode, outcome.result.retryItems), outcome.target, retry = true)
+        }
+    }
+
+    fun cancel() { job?.cancel() }
 }

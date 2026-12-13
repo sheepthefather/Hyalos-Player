@@ -219,7 +219,8 @@ class BrowserViewModel(
      * outlives this screen, so what is shown here is a view of something that
      * would go on without it.
      */
-    val copyProgress = container.copy.progress
+    val transfers = container.copy
+    val copyProgress = transfers.progress
 
     /** A one-off line for the snackbar, for news that is not a file operation's result. */
     var notice by mutableStateOf<String?>(null)
@@ -552,35 +553,8 @@ class BrowserViewModel(
         )
         val operation = if (content.mode == ClipboardMode.CUT) Operation.MOVE else Operation.COPY
 
-        // Two ways to do this, and which one applies is decided by whether the
-        // bytes have to come through here. Within one source they do not: the
-        // server copies, it is over in a moment, and the busy dialog below is
-        // the right amount of ceremony. Across sources they do, which takes
-        // minutes and must survive this screen being left — so it goes to the
-        // coordinator, which holds the process up and reports into the
-        // notification instead.
-        val acrossSources = content.items.any { it.serverId != serverId }
-        if (acrossSources) {
-            val label = container.appContext.getString(R.string.copy_label, content.items.size)
-            val started = container.copy.start(label) { report ->
-                val result = if (content.mode == ClipboardMode.CUT) {
-                    container.files.moveInto(content.items, target, report)
-                } else {
-                    container.files.copyInto(content.items, target, report)
-                }
-                // Emptied before the leftover is named below, not after: the
-                // paste button and the notice are both news about the same
-                // moment, and the button should not outlive it either way.
-                container.clipboard.consume()
-                // A leftover is the one failure the report's own wording cannot
-                // carry: "1 failed" says nothing about the file the user has to
-                // delete before trying again, and naming it is the whole point.
-                result.failures.firstNotNullOfOrNull { it.leftover }?.let {
-                    notice = container.appContext.getString(R.string.copy_leftover, it)
-                }
-                result
-            }
-            if (!started) notice = container.appContext.getString(R.string.copy_busy)
+        if (content.items.any { it.serverId != serverId }) {
+            if (!transfers.start(content, target)) notice = container.appContext.getString(R.string.copy_busy)
             return
         }
 

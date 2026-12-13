@@ -49,7 +49,7 @@ private const val CHUNK = 1 shl 20
  * applies both, producing `O_EXCL | O_TRUNC`, and `createNew` alone is the
  * documented "refuse rather than replace".
  */
-private val WRITE_NEW = OpenFlags(
+internal val WRITE_NEW = OpenFlags(
     read = false,
     write = true,
     create = true,

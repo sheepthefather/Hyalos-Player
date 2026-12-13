@@ -38,7 +38,7 @@ class FileClipboard {
     }
 
     /**
-     * Called once a paste has reported, whatever it managed to do.
+     * Called when a cross-source transfer takes ownership, or after a same-source paste.
      *
      * Deliberately not conditional on success. What a failed paste leaves
      * behind is worth re-reading to make the decision again — that is what the

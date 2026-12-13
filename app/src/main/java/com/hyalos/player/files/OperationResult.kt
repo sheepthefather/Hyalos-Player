@@ -14,6 +14,7 @@ data class OperationResult(
     val failures: MutableList<Failure> = mutableListOf(),
     /** Names skipped because something with that name was already there. */
     val conflicts: MutableList<String> = mutableListOf(),
+    val retryItems: MutableList<RemoteItem> = mutableListOf(),
 ) {
     /**
      * [leftover] is set when the failure was an unfinished copy standing in the
@@ -44,5 +45,6 @@ data class OperationResult(
         succeeded += other.succeeded
         failures += other.failures
         conflicts += other.conflicts
+        retryItems += other.retryItems
     }
 }

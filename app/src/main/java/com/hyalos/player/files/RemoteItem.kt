@@ -124,10 +124,5 @@ class KernelFileHandle(private val file: RemoteFile) : FileHandle {
 
     override suspend fun flush() = file.flush()
 
-    override suspend fun release() {
-        // A failed close is not worth propagating: the handle is going away
-        // either way, and the copy it belonged to has already succeeded or
-        // already failed on its own terms.
-        runCatching { file.release() }
-    }
+    override suspend fun release() = file.release()
 }

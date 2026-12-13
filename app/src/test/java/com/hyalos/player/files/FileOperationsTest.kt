@@ -74,12 +74,13 @@ class FileOperationsTest {
 
         override suspend fun removeDir(path: String) {
             if (path in failing) throw IOException("cannot rmdir $path")
+            if (childrenOf(path).isNotEmpty()) throw IOException("not empty $path")
             log += "rmdir $path"
             nodes.remove(path)
         }
 
         override suspend fun rename(from: String, to: String) {
-            if (from in failing) throw IOException("cannot rename $from")
+            if (from in failing || from in failingRenames) throw IOException("cannot rename $from")
             log += "mv $from $to"
             nodes.remove(from)?.let { nodes[to] = it }
             // The bytes travel with the name. Without this a streamed copy looks
@@ -100,6 +101,8 @@ class FileOperationsTest {
 
         /** Paths whose writes fail, for a copy that dies part way through. */
         val failingWrites = mutableSetOf<String>()
+        val failingRenames = mutableSetOf<String>()
+        var failFlush = false
 
         /**
          * `createNew` is honoured rather than ignored: refusing an existing
@@ -135,7 +138,9 @@ class FileOperationsTest {
                 return data.size
             }
 
-            override suspend fun flush() = Unit
+            override suspend fun flush() {
+                if (failFlush) throw IOException("flush failed")
+            }
 
             override suspend fun release() = Unit
         }
@@ -174,9 +179,8 @@ class FileOperationsTest {
 
         val result = operations(session).delete(listOf(item("/movies", isDirectory = true)))
 
-        assertEquals("the files and directories that could go, did", 3, result.succeeded)
-        assertEquals(1, result.failures.size)
-        assertEquals("/movies/locked.mkv", result.failures.single().path)
+        assertEquals("the two unlocked files were removed", 2, result.succeeded)
+        assertEquals(listOf("/movies/locked.mkv", "/movies"), result.failures.map { it.path })
         assertTrue(result.hasProblems)
     }
 
@@ -415,6 +419,116 @@ class FileOperationsTest {
         assertEquals("the total was wrong", 11uL, seen.last().second)
         assertEquals("it did not finish at the total", 11uL, seen.last().first)
         assertEquals("it did not count up", seen.map { it.first }.sorted(), seen.map { it.first })
+    }
+
+    @Test
+    fun `failed top level or nested mkdir never deletes any part of the source tree`() = runTest {
+        for (failed in listOf("/Media/album", "/Media/album/sub")) {
+            val local = FakeSession().apply {
+                dir("/Download/album", "a")
+                dir("/Download/album/sub", "b")
+            }
+            val nas = FakeSession().apply { failing += failed }
+            val album = folder("local", "/Download/album")
+            val result = across("local" to local, "nas" to nas)
+                .moveInto(listOf(album), folder("nas", "/Media"))
+            assertEquals(listOf(album), result.retryItems)
+            assertEquals(album.path, result.failures.single().path)
+            assertEquals(0, result.succeeded)
+            assertTrue(local.log.none { it.startsWith("rm") })
+        }
+    }
+
+    @Test
+    fun `late arrivals are never swept up by a move`() = runTest {
+        val local = FakeSession().apply {
+            dir("/src", "a")
+            contents["/src/a"] = byteArrayOf(1)
+        }
+        val nas = FakeSession()
+        val result = across("local" to local, "nas" to nas)
+            .moveInto(listOf(folder("local", "/src")), folder("nas", "/dst")) { _, _ ->
+                local.file("/src/late")
+            }
+        assertTrue("/src/late" in local.nodes && "/src" in local.nodes)
+        assertTrue("/src/a" !in local.nodes && "/dst/src/a" in nas.nodes)
+        assertTrue(result.hasProblems)
+    }
+
+    @Test
+    fun `skipped files do not contribute to progress and failed roots alone can retry`() = runTest {
+        val local = FakeSession().apply {
+            dir("/src", "a", "b", "c")
+            for (name in listOf("a", "b", "c")) contents["/src/$name"] = byteArrayOf(1, 2)
+        }
+        val nas = FakeSession().apply {
+            dir("/dst", "a")
+            failingWrites += "/dst/c.hyalos-part"
+        }
+        val ops = across("local" to local, "nas" to nas)
+        val target = folder("nas", "/dst")
+        val items = listOf("a", "b", "c").map { at("local", "/src/$it") }
+        val seen = mutableListOf<Pair<ULong, ULong>>()
+        val result = ops.moveInto(items, target) { n, total -> seen += n to total }
+        assertEquals(listOf(2uL to 4uL), seen)
+        assertEquals(listOf("a"), result.conflicts)
+        assertEquals(listOf(items.last()), result.retryItems)
+        assertTrue("/dst/c.hyalos-part" !in nas.nodes)
+        nas.failingWrites.clear()
+        assertEquals(1, ops.moveInto(result.retryItems, target).succeeded)
+        assertEquals(setOf("/src", "/src/a"), local.nodes.keys)
+    }
+
+    @Test
+    fun `a cancelled conflict writes nothing even for earlier items`() = runTest {
+        val local = FakeSession().apply { dir("/src", "a", "b") }
+        val nas = FakeSession().apply { dir("/dst", "b") }
+        val err = runCatching {
+            across("local" to local, "nas" to nas).moveInto(
+                listOf(at("local", "/src/a"), at("local", "/src/b")),
+                folder("nas", "/dst"), resolve = { ConflictAction.CANCEL },
+            )
+        }.exceptionOrNull()
+        assertTrue(err is kotlinx.coroutines.CancellationException)
+        assertTrue(local.log.isEmpty() && nas.log.isEmpty())
+    }
+
+    @Test
+    fun `flush failure and failed replacement preserve both originals`() = runTest {
+        for (flush in listOf(true, false)) {
+            val local = FakeSession().apply {
+                file("/a")
+                contents["/a"] = "new".toByteArray()
+            }
+            val nas = FakeSession().apply {
+                file("/dst/a")
+                contents["/dst/a"] = "old".toByteArray()
+                failFlush = flush
+                if (!flush) failingRenames += "/dst/a.hyalos-part"
+            }
+            val result = across("local" to local, "nas" to nas).moveInto(
+                listOf(at("local", "/a")), folder("nas", "/dst"), resolve = { ConflictAction.OVERWRITE },
+            )
+            assertEquals(1, result.failures.size)
+            assertTrue("/a" in local.nodes)
+            assertEquals(setOf("/dst/a"), nas.nodes.keys)
+            assertEquals("old", nas.contents["/dst/a"]?.decodeToString())
+        }
+    }
+
+    @Test
+    fun `a changed source is retained and never published as a complete file`() = runTest {
+        val local = FakeSession().apply {
+            file("/a")
+            contents["/a"] = byteArrayOf(1)
+        }
+        val nas = FakeSession()
+        val result = across("local" to local, "nas" to nas)
+            .moveInto(listOf(at("local", "/a")), folder("nas", "/dst")) { _, _ ->
+                local.contents["/a"] = byteArrayOf(1, 2)
+            }
+        assertTrue(result.hasProblems)
+        assertTrue("/a" in local.nodes && "/dst/a" !in nas.nodes)
     }
 
     @Test

@@ -112,7 +112,7 @@ class AppContainer(context: Context) {
      * the clipboard is: an operation that outlives the screen that began it has to
      * live somewhere the screen cannot take with it.
      */
-    val copy = CopyCoordinator(appContext, appScope)
+    val copy by lazy { CopyCoordinator(appContext, appScope, files, clipboard) }
 
     /**
      * File operations get a connection of their own, never the browsing one.

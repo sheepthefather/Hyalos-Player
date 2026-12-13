@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
  * notification the user can see, and a reason for the system not to reclaim the
  * process in the middle of moving a film.
  *
- * Started and stopped by the coordinator rather than by any screen: a screen can
+ * Started by the coordinator and stopped when its progress clears. A screen can
  * come and go while this is running, and if it owned the service the copy would
  * end with it.
  */
@@ -143,8 +143,5 @@ class CopyService : Service() {
             ContextCompat.startForegroundService(context, Intent(context, CopyService::class.java))
         }
 
-        fun end(context: Context) {
-            context.stopService(Intent(context, CopyService::class.java))
-        }
     }
 }

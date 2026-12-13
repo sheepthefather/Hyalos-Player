@@ -75,6 +75,7 @@ import com.hyalos.player.ui.common.EntryRow
 import com.hyalos.player.ui.common.ErrorState
 import com.hyalos.player.ui.common.InfoDialog
 import com.hyalos.player.ui.common.sizeText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -140,6 +141,7 @@ fun BrowserScreen(
         },
     )
     ReportSnackbar(viewModel, snackbar)
+    TransferDialogs(viewModel.transfers, snackbar)
     PlaylistSnackbar(viewModel, snackbar)
     NoticeSnackbar(viewModel, snackbar)
 
@@ -693,15 +695,13 @@ private fun CopyProgressRow(viewModel: BrowserViewModel) {
     val progress by viewModel.copyProgress.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    // Asked for at the moment a copy starts rather than at launch. Android 13
-    // will not show the notification without it, and the notification is where
-    // the progress and the cancel button live — but a prompt about notifications
-    // on first run, before there is anything to notify about, is the kind of
-    // question people refuse without thinking.
+    // Keep the system prompt out of conflict resolution and short transfers.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(progress != null) {
-        if (progress == null) return@LaunchedEffect
+    val transferring = (progress?.copied ?: 0uL) > 0uL
+    LaunchedEffect(transferring) {
+        if (!transferring) return@LaunchedEffect
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+        delay(2_000)
         val granted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS,
@@ -711,7 +711,10 @@ private fun CopyProgressRow(viewModel: BrowserViewModel) {
 
     val current = progress ?: return
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text(current.label, style = MaterialTheme.typography.labelMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(current.label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = viewModel.transfers::cancel) { Text(stringResource(R.string.cancel)) }
+        }
         Spacer(Modifier.height(4.dp))
         val fraction = current.fraction
         if (fraction == null) {
