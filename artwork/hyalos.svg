@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512" role="img" aria-label="Hyalos Player · 折光">
+  <title>Hyalos Player · 折光</title>
+  <defs>
+    <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="42" y1="5" x2="203" y2="253"><stop offset="0%" stop-color="#4799ff"/><stop offset="41%" stop-color="#225efa"/><stop offset="100%" stop-color="#2221bd"/></linearGradient>
+    <linearGradient id="side" gradientUnits="userSpaceOnUse" x1="71" y1="53" x2="112" y2="196"><stop offset="0%" stop-color="#c3fbff"/><stop offset="48%" stop-color="#47e6ff"/><stop offset="100%" stop-color="#089de9"/></linearGradient>
+    <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="75" y1="61" x2="209" y2="133"><stop offset="0%" stop-color="#fcffff"/><stop offset="52%" stop-color="#c8f7ff"/><stop offset="100%" stop-color="#7fc8ff"/></linearGradient>
+    <linearGradient id="bottom" gradientUnits="userSpaceOnUse" x1="86" y1="200" x2="206" y2="120"><stop offset="0%" stop-color="#7de9ff"/><stop offset="55%" stop-color="#c9c8ff"/><stop offset="100%" stop-color="#f6eaff"/></linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="72" y1="79" x2="115" y2="98"><stop offset="0%" stop-color="#22acd7"/><stop offset="100%" stop-color="#075ed3"/></linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="134" y1="136" x2="87" y2="196"><stop offset="0%" stop-color="#d8fdff"/><stop offset="100%" stop-color="#75aaff"/></linearGradient>
+  </defs>
+  <path fill="url(#base)" d="M128 0C173 0 195 0 212 8Q236 18 247 42C256 60 256 83 256 128S256 196 247 214Q236 238 212 248C195 256 173 256 128 256S61 256 44 248Q20 238 9 214C0 196 0 173 0 128S0 60 9 42Q20 18 44 8C61 0 83 0 128 0Z"/>
+  <path fill="#091791" opacity=".38" d="M70 84Q70 43 106 63L203 119Q235 137 203 155L105 211Q70 230 70 193Z"/>
+  <path fill="url(#side)" d="M69 181V76C69 56 85 45 102 54L118 63V151L102 199C84 210 69 203 69 181Z"/>
+  <path fill="url(#fold)" d="M69 76C69 60 84 62 101 72L118 82V131Z"/>
+  <path fill="url(#bottom)" d="M69 177Q69 188 91 175L177 125L204 110C221 120 221 136 204 146L104 204C85 215 69 205 69 183Z"/>
+  <path fill="url(#edge)" d="M69 176Q70 188 91 175L173 127L168 136L92 179Q70 190 69 176Z"/>
+  <path fill="#4953df" d="M118 159L165 151L198 132L171 116L145 144Z" opacity=".52"/>
+  <path fill="url(#top)" d="M69 79C69 55 85 41 106 53L204 110C220 119 222 136 204 146Q209 138 193 129L106 79C87 68 72 64 69 79Z"/>
+  <path fill="#fff" d="M69 79C70 55 86 43 106 55L204 112Q216 119 217 128Q217 117 204 110L106 53C85 41 69 55 69 79Z" opacity=".85"/>
+</svg>

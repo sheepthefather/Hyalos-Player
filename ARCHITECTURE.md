@@ -121,6 +121,10 @@ implementation(variantOf(libs.jna) { artifactType("aar") })
 
 **依赖注入是手写的，不用 Hilt**：依赖图只有几个对象，而 Hilt 需要 KSP，KSP 与 AGP 9 内置 Kotlin 的配合是又一个可能出错的点——这个构建里已经有一整条 Rust 工具链了。
 
+### 应用图标
+
+「折光」原稿保存在 `artwork/hyalos.svg`。普通和圆形启动图标共用 `@mipmap/ic_launcher`，由桌面决定外框形状。背景和前景分别是 `ic_launcher_background` 和 `ic_launcher_foreground` 两个矢量资源。原稿的 256 × 256 画布居中放入 384 × 384 的视口，对应 Android 自适应图标 108 dp 图层的中央 72 dp，背景渐变延伸至图层边缘。Android 13 及以上的主题图标使用 `ic_launcher_monochrome` 镂空轮廓。「关于」页通过系统读取同一应用图标。修改原稿时需同步更新这些 XML 资源。
+
 ### 服务器配置
 
 `ServerConfig` 以 JSON 存在 `files/datastore/servers.json`，**允许备份**，密码不在里面。四条容易踩的：
